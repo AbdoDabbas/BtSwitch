@@ -69,7 +69,7 @@ pub fn ensure_on() -> Result<(), String> {
             log::write("no Bluetooth radio reported by Windows");
         }
         if changed {
-            thread::sleep(Duration::from_secs(3)); // let the stack start
+            thread::sleep(Duration::from_millis(500)); // connect() retries if the stack is not ready
         }
         Ok(true)
     };
@@ -116,49 +116,81 @@ fn set_services(device: &BLUETOOTH_DEVICE_INFO, enable: bool) -> Result<(), Stri
     if any_ok { Ok(()) } else { Err(format!("Bluetooth error {last}")) }
 }
 
-pub fn disconnect(name: &str) -> Result<(), String> {
-    log::write(&format!("disconnect '{name}', connected={}", is_connected(name)));
-    let result = set_services(&find(name)?, false);
-    log::write(&format!("disconnect done: {result:?}, connected={}", is_connected(name)));
-    result
-}
-
-fn wait_connected(name: &str, limit: Duration) -> bool {
+fn wait_state(name: &str, connected: bool, limit: Duration) -> bool {
     let start = Instant::now();
     while start.elapsed() < limit {
-        if is_connected(name) {
+        if is_connected(name) == connected {
             return true;
         }
-        thread::sleep(Duration::from_millis(500));
+        thread::sleep(Duration::from_millis(250));
     }
     false
 }
 
+/// Asks the audio driver; false if it has no endpoint for this device.
+fn ask_driver(name: &str, action: u32) -> bool {
+    let what = if action == audio::RECONNECT { "reconnect" } else { "disconnect" };
+    let start = Instant::now();
+    let result = audio::request(name, action);
+    log::write(&format!("driver {what}: {result:?} endpoints, {} ms", start.elapsed().as_millis()));
+    result.is_ok_and(|n| n > 0)
+}
+
+pub fn disconnect(name: &str) -> Result<(), String> {
+    let start = Instant::now();
+    let device = find(name)?;
+    log::write(&format!("disconnect '{name}', connected={}", device.fConnected != 0));
+    // fast way: drop the audio link and leave the services installed
+    if device.fConnected != 0
+        && ask_driver(name, audio::DISCONNECT)
+        && wait_state(name, false, Duration::from_secs(4))
+    {
+        log::write(&format!("disconnected (driver) in {} ms", start.elapsed().as_millis()));
+        return Ok(());
+    }
+    // slow way, about 3 s per service
+    let result = set_services(&device, false);
+    log::write(&format!("disconnect done: {result:?}, connected={}, {} ms",
+        is_connected(name), start.elapsed().as_millis()));
+    result
+}
+
 /// Succeeds only when Windows really reports the headphones as connected.
 pub fn connect(name: &str) -> Result<(), String> {
+    let start = Instant::now();
     ensure_on()?;
     let device = find(name)?;
     log::write(&format!("connect '{name}', connected={}", device.fConnected != 0));
+    let done = |way: &str| {
+        log::write(&format!("connected ({way}) in {} ms", start.elapsed().as_millis()));
+        Ok(())
+    };
+
+    // fast way: works while the audio services are still installed
+    if ask_driver(name, audio::RECONNECT) && wait_state(name, true, Duration::from_secs(5)) {
+        return done("driver");
+    }
+    // the services were switched off by the slow disconnect
+    let _ = set_services(&device, true);
+    if wait_state(name, true, Duration::from_secs(3)) {
+        return done("enable");
+    }
+    // slow way: reinstall, then retry
     let _ = set_services(&device, false);
     thread::sleep(Duration::from_secs(1));
     let mut enabled = set_services(&device, true);
-    for attempt in 1..=3 {
-        if wait_connected(name, Duration::from_secs(5)) {
-            log::write(&format!("connected (attempt {attempt})"));
-            return Ok(());
+    for _ in 0..3 {
+        if wait_state(name, true, Duration::from_secs(5)) {
+            return done("reinstall");
         }
         if enabled.is_err() {
             enabled = set_services(&device, true);
         }
-        match audio::reconnect(name) {
-            Ok(n) => log::write(&format!("attempt {attempt}: driver reconnect sent to {n} endpoints")),
-            Err(e) => log::write(&format!("attempt {attempt}: driver reconnect failed: {e}")),
-        }
+        ask_driver(name, audio::RECONNECT);
     }
-    if wait_connected(name, Duration::from_secs(5)) {
-        log::write("connected (last wait)");
-        return Ok(());
+    if wait_state(name, true, Duration::from_secs(5)) {
+        return done("last wait");
     }
-    log::write(&format!("connect failed, services: {enabled:?}"));
+    log::write(&format!("connect failed after {} ms, services: {enabled:?}", start.elapsed().as_millis()));
     Err("السماعة لم تتصل، تأكد أنها شغالة وقريبة ثم أعد المحاولة".into())
 }

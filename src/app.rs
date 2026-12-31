@@ -253,7 +253,7 @@ impl App {
         }
         self.ask("ping", "")?; // do not disconnect unless the other side is there
         bluetooth::disconnect(&device)?;
-        thread::sleep(Duration::from_millis(1500));
+        thread::sleep(Duration::from_millis(300));
         if let Err(e) = self.ask("connect", &device) {
             bluetooth::connect(&device)?;
             return Err(e);
@@ -269,7 +269,7 @@ impl App {
         }
         bluetooth::ensure_on()?; // before the other PC lets go
         match self.ask("release", &device) {
-            Ok(()) => thread::sleep(Duration::from_millis(1500)),
+            Ok(()) => thread::sleep(Duration::from_millis(300)),
             Err(e) => self.notify(&e),
         }
         if let Err(e) = bluetooth::connect(&device) {
