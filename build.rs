@@ -33,5 +33,7 @@ END
     );
     let path = PathBuf::from(env::var("OUT_DIR").unwrap()).join("app.rc");
     fs::write(&path, rc).unwrap();
-    embed_resource::compile(&path, embed_resource::NONE).manifest_optional().unwrap();
+    embed_resource::compile(&path, embed_resource::NONE)
+        .manifest_optional()
+        .unwrap();
 }

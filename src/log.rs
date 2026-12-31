@@ -1,12 +1,19 @@
-//! Appends to BtSwitch.log next to the program. Never logs the secret.
+//! `log!(...)` appends a line to BtSwitch.log. Never log the secret.
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
+use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 
-static LOCK: Mutex<()> = Mutex::new(());
+const MAX_BYTES: u64 = 1_000_000;
 
-/// Next to the program, or in %LOCALAPPDATA%\\BtSwitch if that folder is read-only.
+macro_rules! log {
+    ($($arg:tt)*) => {
+        $crate::log::write(&format!($($arg)*))
+    };
+}
+
+/// Next to the program, or in %LOCALAPPDATA%\BtSwitch if that folder is read-only.
 pub fn path() -> PathBuf {
     static PATH: OnceLock<PathBuf> = OnceLock::new();
     PATH.get_or_init(|| {
@@ -23,23 +30,27 @@ pub fn path() -> PathBuf {
     .clone()
 }
 
-fn now() -> String {
+fn timestamp() -> String {
     let t = unsafe {
         let mut t = std::mem::zeroed();
-        windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t);
+        GetLocalTime(&mut t);
         t
     };
-    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}",
-        t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds)
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}",
+        t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds
+    )
 }
 
 pub fn write(text: &str) {
-    let _guard = LOCK.lock();
+    static ONE_WRITER: Mutex<()> = Mutex::new(());
+    let _guard = ONE_WRITER.lock();
     let path = path();
-    if fs::metadata(&path).is_ok_and(|m| m.len() > 1_000_000) {
+    if fs::metadata(&path).is_ok_and(|m| m.len() > MAX_BYTES) {
         let _ = fs::rename(&path, path.with_extension("old.log"));
     }
     if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
-        let _ = writeln!(file, "{} {}\r", now(), text.replace('\n', " | "));
+        // One line per entry, even if the text came with line breaks.
+        let _ = writeln!(file, "{} {}\r", timestamp(), text.replace(['\r', '\n'], " | "));
     }
 }

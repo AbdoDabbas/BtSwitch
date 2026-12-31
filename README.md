@@ -1,32 +1,41 @@
 # BtSwitch
 
-## التجهيز
-1. اقرن السماعة مع الجهازين مرة واحدة من إعدادات ويندوز.
-2. ضع `BtSwitch.exe` في مجلد خاص على كل جهاز وشغله. في أول تشغيل تفتح نافذة الإعدادات.
-3. على الجهازين: نفس كلمة السر (8 أحرف على الأقل). حقل IP فارغ على ويندوز 10، وعلى ويندوز 11 عنوان جهاز ويندوز 10.
-4. على ويندوز 10 فقط، في PowerShell كمسؤول:
+Moves a Bluetooth headset between two Windows PCs. The interface is in English, Arabic and Turkish.
+
+One PC is the **main PC**: it listens on the network. The other one connects to it.
+
+## Setup
+1. Pair the headset with both PCs in Windows settings.
+2. Put `BtSwitch.exe` in its own folder on each PC and start it. The window opens on first start.
+3. In the window of each PC:
+   - **Name of this PC**: any name, it is shown on the other PC.
+   - **Main PC address**: empty on the main PC; on the other PC, the address of the main PC.
+   - **Password**: the same on both, at least 8 characters.
+   - **Language**: English, العربية or Türkçe.
+   - **Headset** (main PC only): pick it from the list or type its Windows name.
+4. On the main PC only, in PowerShell as administrator:
    `New-NetFirewallRule -DisplayName BtSwitch -Direction Inbound -Protocol TCP -LocalPort 48555 -RemoteAddress LocalSubnet -Action Allow`
 
-نقرة بالزر الأيسر على الأيقونة تفتح الإعدادات.
+To start with Windows, put a shortcut to the program in `shell:startup`.
 
-للتشغيل التلقائي ضع اختصارا للبرنامج في `shell:startup`.
+## Use
+On either PC: **Move headset to this PC** (window or right-click menu), or `Ctrl+Alt+H`.
+A left click on the icon opens the window.
 
-## الاستخدام
-على أي من الجهازين: زر يمين ثم «انقل السماعة إلى هذا الجهاز»، أو `Ctrl+Alt+H`.
-إذا كان البلوتوث مطفأ يحاول البرنامج تشغيله.
+## If the headset stops working on one PC
+Right-click, then **Repair headset on this PC**. If that fails, remove the headset in Windows and pair it again.
 
-## البناء من المصدر
-`cargo build --release`
+## Security
+- Use a random password of 16 characters or more. It is stored as plain text in `config.ini`.
+- Messages are signed but not encrypted. Use it on your home network only.
 
-## السجل
-زر يمين ثم «فتح السجل»، أو الملف `BtSwitch.log` بجانب البرنامج. لا يحتوي كلمة السر. عند أي مشكلة أرسل السجل من الجهازين.
+## Log
+Right-click, then **Open log** (`BtSwitch.log`, in English). It never contains the password.
 
-## الإصدارات
-- 0.7.0: تبديل أسرع. حدّث الجهازين.
-- 0.6.0: النقل وفحص الاتصال والسجل من الواجهة (زر أيسر على الأيقونة)، والإشعارات للمشاكل فقط.
-- 0.5.1: إصلاح مهلة انتظار الرد (كانت 5 ثوان على ويندوز). حدّث الجهازين.
-- 0.5.0: سجل، ومهلة أطول للاتصال، والتأكد من اتصال السماعة فعلا مع إعادة المحاولة. حدّث الجهازين معا.
-- 0.4.0: نافذة إعدادات، وتفتح بالزر الأيسر على الأيقونة (بدل النقر المزدوج للنقل).
-- 0.3.0: زر «انقل إلى هذا الجهاز» على الجهازين، وتشغيل البلوتوث تلقائيا. حدّث الجهازين معا.
-- 0.2.0: اسم الجهاز المتصل وعنوانه، «افحص الاتصال»، وإشعارات الاتصال والانقطاع. حدّث الجهازين معا.
-- 0.1.0: أول إصدار مرقّم.
+## Build
+`cargo build --release`, tests: `cargo test`
+
+## Versions
+- 0.9.0: English, Arabic and Turkish; own name for each PC. Update both PCs.
+- 0.8.0: stability and security fixes, repair command, code split into modules.
+- 0.7.0: faster switching.
